@@ -87,7 +87,11 @@ const InfoResponse = ({ response }) => {
                   {Object.entries(info.pricing).map(([key, value]) => (
                     <div key={key} className="pricing-row">
                       <span className="pricing-label">{key.replace(/_/g, ' ')}:</span>
-                      <span className="pricing-value">{value}</span>
+                      <span className="pricing-value">
+                        {typeof value === 'object' && value !== null 
+                          ? JSON.stringify(value) 
+                          : value}
+                      </span>
                     </div>
                   ))}
                 </div>
@@ -604,28 +608,35 @@ const PropertyListResponse = ({ response }) => {
       
       {properties && properties.length > 0 && (
         <div className="properties-grid">
-          {properties.map((property, idx) => (
-            <div key={idx} className="property-card">
-              <div className="property-header">
-                <h4 className="property-name">{property.name}</h4>
-                <span className="property-price">Rs. {property.price.toLocaleString()}</span>
+          {properties.map((property, idx) => {
+            // Safely handle price - could be number or object
+            const priceValue = typeof property.price === 'object' && property.price !== null
+              ? (property.price.amount || property.price.value || 0)
+              : (property.price || 0);
+            
+            return (
+              <div key={idx} className="property-card">
+                <div className="property-header">
+                  <h4 className="property-name">{property.name}</h4>
+                  <span className="property-price">Rs. {Number(priceValue).toLocaleString()}</span>
+                </div>
+                
+                {property.location && (
+                  <div className="property-detail">
+                    <i className="fas fa-map-marker-alt"></i>
+                    <span>{property.location}</span>
+                  </div>
+                )}
+                
+                {property.capacity && (
+                  <div className="property-detail">
+                    <i className="fas fa-users"></i>
+                    <span>Up to {property.capacity} guests</span>
+                  </div>
+                )}
               </div>
-              
-              {property.location && (
-                <div className="property-detail">
-                  <i className="fas fa-map-marker-alt"></i>
-                  <span>{property.location}</span>
-                </div>
-              )}
-              
-              {property.capacity && (
-                <div className="property-detail">
-                  <i className="fas fa-users"></i>
-                  <span>Up to {property.capacity} guests</span>
-                </div>
-              )}
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>
