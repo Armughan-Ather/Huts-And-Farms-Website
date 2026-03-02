@@ -11,9 +11,9 @@ import {
   MDBIcon,
   MDBSpinner
 } from 'mdb-react-ui-kit';
-import ForgotPasswordModal from '../../components/ForgotPasswordModal/ForgotPasswordModal';
-import VerificationModal from '../../components/VerificationModal/VerificationModal';
-import ResetPasswordModal from '../../components/ResetPasswordModal/ResetPasswordModal';
+import ForgotPasswordModal from '../../../components/ForgotPasswordModal/ForgotPasswordModal';
+import VerificationModal from '../../../components/VerificationModal/VerificationModal.jsx';
+import ResetPasswordModal from '../../../components/ResetPasswordModal/ResetPasswordModal';
 import './UserLogin.css';
 
 const UserLogin = () => {

@@ -11,7 +11,7 @@ import {
   MDBSpinner 
 } from "mdb-react-ui-kit";
 import { useNavigate } from "react-router-dom";
-import ChatResponseRenderer from "../../components/ChatResponseRenderer/ChatResponseRenderer";
+import ChatResponseRenderer from "../../../components/ChatResponseRenderer/ChatResponseRenderer.jsx";
 function UserChat() {
   const [messages, setMessages] = useState([]);
   const [inputMessage, setInputMessage] = useState("");

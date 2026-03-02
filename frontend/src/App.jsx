@@ -2,15 +2,15 @@ import React from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
 import "./App.css";
 
-import UserLogin from "./pages/UserLogin/UserLogin.jsx";
-import UserSignup from "./pages/UserSignup/UserSignup.jsx";
-import UserChat from "./pages/UserChat/UserChat.jsx";
-import AdminLogin from "./pages/login/login.jsx";
-import Dashboard from "./pages/dashboard/dashboard.jsx";
-import Bookings from "./pages/bookings/bookings.jsx";
-import AddBooking from "./pages/add-booking/add-booking.jsx";
-import OwnerDashboard from "./pages/owner-dashboard/OwnerDashboard.jsx";
-import AdminDashboard from "./pages/admin-dashboard/AdminDashboard.jsx";
+import UserLogin from "./pages/user/UserLogin/UserLogin.jsx";
+import UserSignup from "./pages/user/UserSignup/UserSignup.jsx";
+import UserChat from "./pages/user/UserChat/UserChat.jsx";
+import AdminLogin from "./pages/admin/login/login.jsx";
+import Dashboard from "./pages/admin/property-dashboard/dashboard.jsx";
+import Bookings from "./pages/admin/bookings/bookings.jsx";
+import AddBooking from "./pages/admin/add-booking/add-booking.jsx";
+import OwnerDashboard from "./pages/admin/owner-dashboard/OwnerDashboard.jsx";
+import AdminDashboard from "./pages/admin/admin-dashboard/AdminDashboard.jsx";
 
 import ProtectedRoute from "./components/ProtectedRoute";
 import {jwtDecode} from "jwt-decode"; // ✅ Needed for token validation

@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
-import EditPropertyModal from '../edit-property/edit-property';
-import MediaManager from '../../components/media-manager/media-manager';
-import EditPricingModal from '../../components/edit-pricing/edit-pricing';
-import EditAmenitiesModal from '../../components/edit-amenities/edit-amenities';
+import EditPropertyModal from '../edit-property/edit-property.jsx';
+import MediaManager from '../../../components/media-manager/media-manager.jsx';
+import EditPricingModal from '../../../components/edit-pricing/edit-pricing.jsx';
+import EditAmenitiesModal from '../../../components/edit-amenities/edit-amenities.jsx';
 import './dashboard.css';
 
 // Pricing Display Component with Sorting

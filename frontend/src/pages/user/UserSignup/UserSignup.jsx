@@ -11,7 +11,7 @@ import {
   MDBIcon,
   MDBSpinner
 } from 'mdb-react-ui-kit';
-import VerificationModal from '../../components/VerificationModal/VerificationModal';
+import VerificationModal from '../../../components/VerificationModal/VerificationModal.jsx';
 import './UserSignup.css';
 
 const UserSignup = () => {
