@@ -1015,3 +1015,156 @@ export const updateBookingStatus = async (req, res) => {
     res.status(500).json({ error: 'Failed to update booking status', details: error.message });
   }
 };
+
+
+// Create booking from user portal
+export const createUserBooking = async (req, res) => {
+  const transaction = await sequelize.transaction();
+  try {
+    const { user_id } = req.user;
+    const { property_id, booking_date, shift_type } = req.body;
+
+    if (!user_id) {
+      await transaction.rollback();
+      return res.status(401).json({ error: 'User ID not found in authentication data' });
+    }
+
+    // Validate required fields
+    if (!property_id || !booking_date || !shift_type) {
+      await transaction.rollback();
+      return res.status(400).json({ error: 'Missing required fields: property_id, booking_date, shift_type' });
+    }
+
+    // Validate shift_type
+    if (!['Day', 'Night', 'Full Day', 'Full Night'].includes(shift_type)) {
+      await transaction.rollback();
+      return res.status(400).json({ error: 'Invalid shift_type. Must be "Day", "Night", "Full Day", or "Full Night"' });
+    }
+
+    // Validate booking_date
+    const parsedBookingDate = new Date(booking_date);
+    if (isNaN(parsedBookingDate)) {
+      await transaction.rollback();
+      return res.status(400).json({ error: 'Invalid booking_date format. Use ISO format (e.g., "2025-07-23")' });
+    }
+
+    // Get user details
+    const user = await User.findByPk(user_id, { transaction });
+    if (!user) {
+      await transaction.rollback();
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    // Validate property exists
+    const property = await Property.findByPk(property_id, { transaction });
+    if (!property) {
+      await transaction.rollback();
+      return res.status(404).json({ error: 'Property not found' });
+    }
+
+    // Check for existing booking on the same date and shift
+    const existingBooking = await Booking.findOne({
+      where: {
+        property_id,
+        booking_date: parsedBookingDate,
+        shift_type,
+      },
+      transaction,
+    });
+    if (existingBooking) {
+      await transaction.rollback();
+      return res.status(400).json({ error: 'Property is already booked for this date and shift' });
+    }
+
+    // Find property pricing
+    const pricing = await PropertyPricing.findOne({
+      where: { property_id },
+      transaction,
+    });
+    if (!pricing) {
+      await transaction.rollback();
+      return res.status(404).json({ error: 'Pricing not found for this property' });
+    }
+
+    // Calculate day of week
+    const daysOfWeek = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+    const dayOfWeek = daysOfWeek[parsedBookingDate.getDay()];
+
+    // Find shift pricing
+    const shiftPricing = await PropertyShiftPricing.findOne({
+      where: {
+        pricing_id: pricing.pricing_id,
+        day_of_week: dayOfWeek,
+        shift_type,
+      },
+      transaction,
+    });
+    if (!shiftPricing) {
+      await transaction.rollback();
+      return res.status(400).json({ error: `No pricing found for ${shift_type} on ${dayOfWeek}` });
+    }
+
+    // Get total_cost from shift pricing
+    const total_cost = parseFloat(shiftPricing.price);
+
+    // Generate booking_id
+    const formattedDate = parsedBookingDate.toISOString().split('T')[0];
+    const formattedName = user.name.trim().replace(/\s+/g, '_');
+    const booking_id = `${formattedName}-${formattedDate}-${shift_type}`;
+
+    // Check for existing booking_id (ensure uniqueness)
+    const existingBookingId = await Booking.findOne({
+      where: { booking_id },
+      transaction,
+    });
+    if (existingBookingId) {
+      await transaction.rollback();
+      return res.status(400).json({ error: `Booking ID ${booking_id} already exists` });
+    }
+
+    // Create booking
+    const booking = await Booking.create({
+      booking_id,
+      user_id,
+      property_id,
+      booking_date: parsedBookingDate,
+      shift_type,
+      total_cost,
+      booking_source: 'Website',
+      status: 'Pending',
+      booked_at: new Date(),
+      created_at: new Date(),
+      updated_at: new Date(),
+    }, { transaction });
+
+    await transaction.commit();
+
+    // Return response
+    res.status(201).json({
+      message: 'Booking created successfully',
+      booking: {
+        booking_id: booking.booking_id,
+        user_id: booking.user_id,
+        property_id: booking.property_id,
+        booking_date: booking.booking_date,
+        shift_type: booking.shift_type,
+        total_cost: booking.total_cost,
+        booking_source: booking.booking_source,
+        status: booking.status,
+        booked_at: booking.booked_at,
+        created_at: booking.created_at,
+        updated_at: booking.updated_at,
+      },
+    });
+  } catch (error) {
+    await transaction.rollback();
+    console.error('Error creating user booking:', error);
+    if (error.name === 'SequelizeUniqueConstraintError') {
+      return res.status(400).json({
+        error: 'Failed to create booking',
+        details: `Unique constraint violation: ${error.errors.map(e => `${e.path} (${e.value}) already exists`).join(', ')}`,
+      });
+    }
+    res.status(500).json({ error: 'Failed to create booking', details: error.message });
+  }
+};

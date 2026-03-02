@@ -2,6 +2,7 @@ import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import db from '../models/index.js';
 import { sendVerificationEmail, generateVerificationCode } from '../utils/emailService.js';
+import cloudinary from '../utils/cloudinary.js';
 
 const { User, sequelize } = db;
 
@@ -355,5 +356,400 @@ export const resetPassword = async (req, res) => {
     await transaction.rollback();
     console.error('Error resetting password:', error);
     res.status(500).json({ error: 'Failed to reset password', details: error.message });
+  }
+};
+
+
+// Get user's bookings
+export const getUserBookings = async (req, res) => {
+  try {
+    const { user_id } = req.user;
+    const { status, page = 1, limit = 10 } = req.query;
+
+    if (!user_id) {
+      return res.status(401).json({ error: 'User ID not found in authentication data' });
+    }
+
+    const offset = (page - 1) * limit;
+    const whereClause = { user_id };
+
+    if (status && status !== 'all') {
+      whereClause.status = status;
+    }
+
+    const bookings = await db.Booking.findAndCountAll({
+      where: whereClause,
+      include: [
+        {
+          model: db.Property,
+          attributes: ['property_id', 'name', 'address', 'city', 'type', 'max_occupancy'],
+          required: false
+        }
+      ],
+      order: [['booking_date', 'DESC']],
+      limit: parseInt(limit),
+      offset: parseInt(offset)
+    });
+
+    const formattedBookings = bookings.rows.map(booking => ({
+      booking_id: booking.booking_id,
+      property_id: booking.property_id,
+      property_name: booking.Property?.name || 'N/A',
+      property_address: booking.Property?.address || 'N/A',
+      property_city: booking.Property?.city || 'N/A',
+      property_type: booking.Property?.type || 'N/A',
+      booking_date: booking.booking_date,
+      shift_type: booking.shift_type,
+      total_cost: booking.total_cost,
+      status: booking.status,
+      payment_screenshot_url: booking.payment_screenshot_url,
+      booking_source: booking.booking_source,
+      booked_at: booking.booked_at,
+      created_at: booking.created_at,
+      updated_at: booking.updated_at
+    }));
+
+    res.status(200).json({
+      message: 'User bookings retrieved successfully',
+      bookings: formattedBookings,
+      pagination: {
+        total: bookings.count,
+        page: parseInt(page),
+        limit: parseInt(limit),
+        totalPages: Math.ceil(bookings.count / limit)
+      }
+    });
+  } catch (error) {
+    console.error('Error retrieving user bookings:', error);
+    res.status(500).json({ error: 'Failed to retrieve bookings', details: error.message });
+  }
+};
+
+// Get available properties for booking
+export const getAvailableProperties = async (req, res) => {
+  try {
+    const { city, type, page = 1, limit = 10 } = req.query;
+    const offset = (page - 1) * limit;
+
+    const whereClause = {};
+    if (city) whereClause.city = city;
+    if (type) whereClause.type = type;
+
+    const properties = await db.Property.findAndCountAll({
+      where: whereClause,
+      include: [
+        {
+          model: db.PropertyPricing,
+          attributes: ['pricing_id', 'season_start_date', 'season_end_date'],
+          required: false
+        },
+        {
+          model: db.PropertyAmenity,
+          attributes: ['amenity_id', 'type', 'value'],
+          required: false
+        },
+        {
+          model: db.PropertyImage,
+          attributes: ['image_id', 'image_url'],
+          required: false,
+          limit: 3
+        }
+      ],
+      attributes: ['property_id', 'name', 'description', 'address', 'city', 'province', 'country', 'max_occupancy', 'type', 'advance_percentage'],
+      limit: parseInt(limit),
+      offset: parseInt(offset)
+    });
+
+    const formattedProperties = properties.rows.map(property => ({
+      property_id: property.property_id,
+      name: property.name,
+      description: property.description,
+      address: property.address,
+      city: property.city,
+      province: property.province,
+      country: property.country,
+      max_occupancy: property.max_occupancy,
+      type: property.type,
+      advance_percentage: property.advance_percentage,
+      pricing: property.PropertyPricings?.[0] || null,
+      amenities: property.PropertyAmenities || [],
+      images: property.PropertyImages || []
+    }));
+
+    res.status(200).json({
+      message: 'Available properties retrieved successfully',
+      properties: formattedProperties,
+      pagination: {
+        total: properties.count,
+        page: parseInt(page),
+        limit: parseInt(limit),
+        totalPages: Math.ceil(properties.count / limit)
+      }
+    });
+  } catch (error) {
+    console.error('Error retrieving available properties:', error);
+    res.status(500).json({ error: 'Failed to retrieve properties', details: error.message });
+  }
+};
+
+// Get property details with pricing and availability
+export const getPropertyDetails = async (req, res) => {
+  try {
+    const { property_id } = req.params;
+
+    if (!property_id) {
+      return res.status(400).json({ error: 'Property ID is required' });
+    }
+
+    const property = await db.Property.findOne({
+      where: { property_id },
+      include: [
+        {
+          model: db.PropertyPricing,
+          include: [
+            {
+              model: db.PropertyShiftPricing,
+              attributes: ['id', 'day_of_week', 'shift_type', 'price']
+            }
+          ]
+        },
+        {
+          model: db.PropertyAmenity,
+          attributes: ['amenity_id', 'type', 'value']
+        },
+        {
+          model: db.PropertyImage,
+          attributes: ['image_id', 'image_url']
+        },
+        {
+          model: db.PropertyVideo,
+          attributes: ['video_id', 'video_url']
+        }
+      ]
+    });
+
+    if (!property) {
+      return res.status(404).json({ error: 'Property not found' });
+    }
+
+    res.status(200).json({
+      message: 'Property details retrieved successfully',
+      property: {
+        property_id: property.property_id,
+        name: property.name,
+        description: property.description,
+        address: property.address,
+        city: property.city,
+        province: property.province,
+        country: property.country,
+        contact_person: property.contact_person,
+        contact_number: property.contact_number,
+        email: property.email,
+        max_occupancy: property.max_occupancy,
+        type: property.type,
+        advance_percentage: property.advance_percentage,
+        pricing: property.PropertyPricings || [],
+        amenities: property.PropertyAmenities || [],
+        images: property.PropertyImages || [],
+        videos: property.PropertyVideos || []
+      }
+    });
+  } catch (error) {
+    console.error('Error retrieving property details:', error);
+    res.status(500).json({ error: 'Failed to retrieve property details', details: error.message });
+  }
+};
+
+// Upload payment screenshot for a booking
+export const uploadPaymentScreenshot = async (req, res) => {
+  const transaction = await sequelize.transaction();
+  try {
+    const { user_id } = req.user;
+    const { booking_id } = req.body;
+
+    if (!user_id) {
+      await transaction.rollback();
+      return res.status(401).json({ error: 'User ID not found in authentication data' });
+    }
+
+    if (!booking_id) {
+      await transaction.rollback();
+      return res.status(400).json({ error: 'Booking ID is required' });
+    }
+
+    if (!req.file) {
+      await transaction.rollback();
+      return res.status(400).json({ error: 'Payment screenshot file is required' });
+    }
+
+    // Find booking and verify it belongs to the user
+    const booking = await db.Booking.findOne({
+      where: { booking_id, user_id },
+      transaction
+    });
+
+    if (!booking) {
+      await transaction.rollback();
+      return res.status(404).json({ error: 'Booking not found or does not belong to this user' });
+    }
+
+    // Upload to Cloudinary
+    const imageBuffer = req.file.buffer.toString('base64');
+    const result = await cloudinary.uploader.upload(
+      `data:${req.file.mimetype};base64,${imageBuffer}`,
+      {
+        folder: `huts_and_farms/bookings/${booking_id}/payment_screenshots`,
+        resource_type: 'image'
+      }
+    );
+
+    // Update booking with screenshot URL
+    await booking.update(
+      { payment_screenshot_url: result.secure_url, updated_at: new Date() },
+      { transaction }
+    );
+
+    await transaction.commit();
+
+    res.status(200).json({
+      message: 'Payment screenshot uploaded successfully',
+      booking: {
+        booking_id: booking.booking_id,
+        payment_screenshot_url: result.secure_url
+      }
+    });
+  } catch (error) {
+    await transaction.rollback();
+    console.error('Error uploading payment screenshot:', error);
+    res.status(500).json({ error: 'Failed to upload payment screenshot', details: error.message });
+  }
+};
+
+// Get booking details
+export const getBookingDetails = async (req, res) => {
+  try {
+    const { user_id } = req.user;
+    const { booking_id } = req.params;
+
+    if (!user_id) {
+      return res.status(401).json({ error: 'User ID not found in authentication data' });
+    }
+
+    if (!booking_id) {
+      return res.status(400).json({ error: 'Booking ID is required' });
+    }
+
+    const booking = await db.Booking.findOne({
+      where: { booking_id, user_id },
+      include: [
+        {
+          model: db.Property,
+          attributes: ['property_id', 'name', 'address', 'city', 'type', 'max_occupancy', 'contact_number', 'email'],
+          required: false
+        },
+        {
+          model: db.User,
+          attributes: ['user_id', 'name', 'email', 'phone_number', 'cnic'],
+          required: false
+        }
+      ]
+    });
+
+    if (!booking) {
+      return res.status(404).json({ error: 'Booking not found' });
+    }
+
+    res.status(200).json({
+      message: 'Booking details retrieved successfully',
+      booking: {
+        booking_id: booking.booking_id,
+        user_id: booking.user_id,
+        user_name: booking.User?.name || 'N/A',
+        user_email: booking.User?.email || 'N/A',
+        user_phone_number: booking.User?.phone_number || 'N/A',
+        user_cnic: booking.User?.cnic || 'N/A',
+        property_id: booking.property_id,
+        property_name: booking.Property?.name || 'N/A',
+        property_address: booking.Property?.address || 'N/A',
+        property_city: booking.Property?.city || 'N/A',
+        property_type: booking.Property?.type || 'N/A',
+        property_contact: booking.Property?.contact_number || 'N/A',
+        property_email: booking.Property?.email || 'N/A',
+        booking_date: booking.booking_date,
+        shift_type: booking.shift_type,
+        total_cost: booking.total_cost,
+        status: booking.status,
+        payment_screenshot_url: booking.payment_screenshot_url,
+        booking_source: booking.booking_source,
+        booked_at: booking.booked_at,
+        created_at: booking.created_at,
+        updated_at: booking.updated_at
+      }
+    });
+  } catch (error) {
+    console.error('Error retrieving booking details:', error);
+    res.status(500).json({ error: 'Failed to retrieve booking details', details: error.message });
+  }
+};
+
+// Cancel user's booking
+export const cancelUserBooking = async (req, res) => {
+  const transaction = await sequelize.transaction();
+  try {
+    const { user_id } = req.user;
+    const { booking_id } = req.body;
+
+    if (!user_id) {
+      await transaction.rollback();
+      return res.status(401).json({ error: 'User ID not found in authentication data' });
+    }
+
+    if (!booking_id) {
+      await transaction.rollback();
+      return res.status(400).json({ error: 'Booking ID is required' });
+    }
+
+    // Find booking and verify it belongs to the user
+    const booking = await db.Booking.findOne({
+      where: { booking_id, user_id },
+      transaction
+    });
+
+    if (!booking) {
+      await transaction.rollback();
+      return res.status(404).json({ error: 'Booking not found or does not belong to this user' });
+    }
+
+    // Check if booking can be cancelled
+    if (booking.status === 'Cancelled') {
+      await transaction.rollback();
+      return res.status(400).json({ error: 'Booking is already cancelled' });
+    }
+
+    if (booking.status === 'Completed') {
+      await transaction.rollback();
+      return res.status(400).json({ error: 'Cannot cancel a completed booking' });
+    }
+
+    // Update booking status to Cancelled
+    await booking.update(
+      { status: 'Cancelled', updated_at: new Date() },
+      { transaction }
+    );
+
+    await transaction.commit();
+
+    res.status(200).json({
+      message: 'Booking cancelled successfully',
+      booking: {
+        booking_id: booking.booking_id,
+        status: booking.status,
+        updated_at: booking.updated_at
+      }
+    });
+  } catch (error) {
+    await transaction.rollback();
+    console.error('Error cancelling booking:', error);
+    res.status(500).json({ error: 'Failed to cancel booking', details: error.message });
   }
 };
