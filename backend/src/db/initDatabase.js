@@ -52,8 +52,9 @@ async function initializeDatabase() {
     console.log('✅ ENUM types created successfully.');
 
     // Sync all models with force: false to preserve existing data
+    // IMPORTANT: alter: false to prevent dropping columns when sharing database
     console.log('🔧 Synchronizing database models...');
-    await sequelize.sync({ force: false, alter: true });
+    await sequelize.sync({ force: false, alter: false });
     console.log('✅ Database models synchronized successfully.');
 
     console.log('🎉 Database initialization completed successfully!');
